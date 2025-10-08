@@ -26,9 +26,11 @@ class ROISelector:
         self.end_point = None
         self.current_frame = None
         self.roi_coordinates = None
+        self.scale_factor = 1.0  # Scale factor for coordinate adjustment
         
         # Setup mouse callback
         cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(self.window_name, 1200, 800)  # Set window size
         cv2.setMouseCallback(self.window_name, self.mouse_callback)
     
     def mouse_callback(self, event: int, x: int, y: int, flags: int, param) -> None:
@@ -37,22 +39,26 @@ class ROISelector:
         
         Args:
             event: Mouse event type
-            x, y: Mouse coordinates
+            x, y: Mouse coordinates (trên display frame đã resize)
             flags: Mouse flags
             param: Additional parameters
         """
+        # Điều chỉnh coordinates về frame gốc
+        orig_x = int(x / self.scale_factor)
+        orig_y = int(y / self.scale_factor)
+        
         if event == cv2.EVENT_LBUTTONDOWN:
             self.drawing = True
-            self.start_point = (x, y)
-            self.end_point = (x, y)
+            self.start_point = (orig_x, orig_y)
+            self.end_point = (orig_x, orig_y)
         
         elif event == cv2.EVENT_MOUSEMOVE:
             if self.drawing:
-                self.end_point = (x, y)
+                self.end_point = (orig_x, orig_y)
         
         elif event == cv2.EVENT_LBUTTONUP:
             self.drawing = False
-            self.end_point = (x, y)
+            self.end_point = (orig_x, orig_y)
             # Lưu ROI coordinates
             if self.start_point and self.end_point:
                 self.roi_coordinates = self.get_roi_coordinates()
@@ -91,7 +97,7 @@ class ROISelector:
         display_frame = frame.copy()
         
         if self.start_point and self.end_point:
-            # Vẽ rectangle preview
+            # Vẽ rectangle preview với coordinates gốc
             cv2.rectangle(display_frame, self.start_point, self.end_point, (0, 255, 0), 2)
             
             # Hiển thị tọa độ
@@ -101,13 +107,14 @@ class ROISelector:
                 cv2.putText(display_frame, text, (10, 30), 
                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
         
-        # Hiển thị hướng dẫn
+        # Hiển thị hướng dẫn và scale info
         instructions = [
             "Instructions:",
             "1. Click and drag to select ROI",
             "2. Press 'ENTER' to confirm",
             "3. Press 'r' to reset",
-            "4. Press 'ESC' to cancel"
+            "4. Press 'ESC' to cancel",
+            f"Scale: {self.scale_factor:.2f}x"
         ]
         
         for i, instruction in enumerate(instructions):
@@ -156,13 +163,15 @@ class ROISelector:
             # Vẽ preview ROI
             display_frame = self.draw_roi_preview(frame)
             
-            # Resize frame để hiển thị tốt hơn
+            # Resize frame để hiển thị tốt hơn và lưu scale factor
             height, width = display_frame.shape[:2]
             if width > 1200:
-                scale = 1200 / width
-                new_width = int(width * scale)
-                new_height = int(height * scale)
+                self.scale_factor = 1200 / width
+                new_width = int(width * self.scale_factor)
+                new_height = int(height * self.scale_factor)
                 display_frame = cv2.resize(display_frame, (new_width, new_height))
+            else:
+                self.scale_factor = 1.0
             
             cv2.imshow(self.window_name, display_frame)
             
@@ -214,13 +223,15 @@ class ROISelector:
             # Vẽ preview ROI
             display_frame = self.draw_roi_preview(frame)
             
-            # Resize frame để hiển thị tốt hơn
+            # Resize frame để hiển thị tốt hơn và lưu scale factor
             height, width = display_frame.shape[:2]
             if width > 1200:
-                scale = 1200 / width
-                new_width = int(width * scale)
-                new_height = int(height * scale)
+                self.scale_factor = 1200 / width
+                new_width = int(width * self.scale_factor)
+                new_height = int(height * self.scale_factor)
                 display_frame = cv2.resize(display_frame, (new_width, new_height))
+            else:
+                self.scale_factor = 1.0
             
             cv2.imshow(self.window_name, display_frame)
             

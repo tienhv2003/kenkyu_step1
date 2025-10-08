@@ -131,8 +131,20 @@ class VideoProcessor:
         plate_counter = self.config['output']['plate_filename_counter_start']
         frame_count = 0
         processed_frames = 0
+        paused = False
+        
+        # Setup display window for real-time detection viewing
+        display_window = "Live Detection View"
+        cv2.namedWindow(display_window, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(display_window, 1200, 800)
         
         print(f"Starting video processing with frame skip = {skip_frames}")
+        print("Controls:")
+        print("  'q' - Quit processing")
+        print("  'p' - Pause/Resume")
+        print("  's' - Save current frame")
+        print("  'r' - Reset ROI (if interactive mode)")
+        print("  SPACE - Process current frame immediately")
         
         try:
             while True:
@@ -142,8 +154,38 @@ class VideoProcessor:
                 
                 frame_count += 1
                 
-                # Skip frames based on configuration
-                if frame_count % skip_frames != 0:
+                # Handle keyboard input
+                key = cv2.waitKey(1) & 0xFF
+                
+                if key == ord('q'):
+                    print("Quitting...")
+                    break
+                elif key == ord('p'):
+                    paused = not paused
+                    print(f"{'Paused' if paused else 'Resumed'}")
+                elif key == ord('s'):
+                    # Save current frame
+                    save_path = f"data/output/frame_{frame_count:06d}.jpg"
+                    cv2.imwrite(save_path, frame)
+                    print(f"Saved frame to: {save_path}")
+                
+                # If paused, just display frame without processing
+                if paused:
+                    display_frame = frame.copy()
+                    if self.roi_manager:
+                        display_frame = self.roi_manager.draw_roi_overlay(display_frame)
+                    
+                    # Add pause indicator
+                    cv2.putText(display_frame, "PAUSED - Press 'p' to resume", (10, 30), 
+                               cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                    
+                    cv2.imshow(display_window, display_frame)
+                    continue
+                
+                # Skip frames based on configuration (unless SPACE is pressed)
+                should_process = (frame_count % skip_frames == 0) or (key == ord(' '))
+                
+                if not should_process:
                     # Still write the frame to output video (without processing)
                     if out is not None:
                         if self.roi_manager:
@@ -151,6 +193,17 @@ class VideoProcessor:
                             out.write(frame_with_roi)
                         else:
                             out.write(frame)
+                    
+                    # Display frame without processing
+                    display_frame = frame.copy()
+                    if self.roi_manager:
+                        display_frame = self.roi_manager.draw_roi_overlay(display_frame)
+                    
+                    # Add frame info
+                    cv2.putText(display_frame, f"Frame: {frame_count}/{total_frames} (Skipped)", 
+                               (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+                    
+                    cv2.imshow(display_window, display_frame)
                     continue
                 
                 processed_frames += 1
@@ -162,6 +215,16 @@ class VideoProcessor:
                 # Write processed frame to output video
                 if out is not None:
                     out.write(processed_frame)
+                
+                # Display processed frame with detection info
+                display_frame = processed_frame.copy()
+                
+                # Add processing info
+                info_text = f"Frame: {frame_count}/{total_frames} | Processed: {processed_frames}"
+                cv2.putText(display_frame, info_text, (10, 30), 
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                
+                cv2.imshow(display_window, display_frame)
                 
                 # Update plate counter
                 plate_counter += 1
@@ -175,6 +238,7 @@ class VideoProcessor:
             if out is not None:
                 out.release()
             cv2.destroyAllWindows()
+            print("Display windows closed")
             
             print(f"Processing completed!")
             print(f"Total frames processed: {processed_frames}")
@@ -201,19 +265,36 @@ class VideoProcessor:
         # Detect license plates in ROI
         detections = self.detector.detect_license_plates(roi_frame)
         
+        # Print detection info
+        if detections:
+            print(f"  Found {len(detections)} license plate(s) in frame")
+            for i, detection in enumerate(detections):
+                x1, y1, x2, y2, confidence, class_id = detection
+                print(f"    Detection {i+1}: confidence={confidence:.3f}, bbox=({x1},{y1},{x2},{y2})")
+        
         # Adjust detection coordinates if ROI is used
         if self.roi_manager:
             detections = self.roi_manager.adjust_detection_coordinates(detections)
         
         # Save cropped license plates
+        plates_saved = 0
         for detection in detections:
             cropped_plate = self.detector.crop_license_plate(frame, detection)
             if cropped_plate is not None:
                 self.save_cropped_plate(cropped_plate, plate_counter)
                 plate_counter += 1
+                plates_saved += 1
+        
+        if plates_saved > 0:
+            print(f"  Saved {plates_saved} license plate image(s)")
         
         # Draw detections on frame
         annotated_frame = self.detector.draw_detections(frame, detections)
+        
+        # Add detection count info to frame
+        if detections:
+            cv2.putText(annotated_frame, f"Detections: {len(detections)}", 
+                       (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
         
         # Draw ROI overlay if enabled
         if self.roi_manager:
