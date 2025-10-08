@@ -1,0 +1,32 @@
+# Cấu hình cho Traffic License Plate Detector
+
+# Cấu hình ROI (Region of Interest)
+roi:
+  enabled: true
+  interactive_selection: false  # Set to true để chọn ROI thủ công
+  x1: 100
+  y1: 100
+  x2: 800
+  y2: 600
+
+# Cấu hình frame sampling
+frame_sampling:
+  skip_frames: 5  # Xử lý 1 frame mỗi 5 frames
+
+# Cấu hình model
+model:
+  path: "models/best.pt"
+  confidence_threshold: 0.6
+  iou_threshold: 0.45
+
+# Cấu hình output
+output:
+  cropped_plates_dir: "data/output/cropped_plates"
+  annotated_video_path: "data/output/annotated_video.mp4"
+  plate_filename_prefix: "plate_"
+  plate_filename_counter_start: 1
+
+# Cấu hình video
+video:
+  input_fps: 30
+  output_fps: 30
