@@ -20,7 +20,7 @@ from pathlib import Path
 # Add src directory to Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
-from src.utils import load_config, ensure_directory_exists
+from src.utils import load_config, ensure_directory_exists, resolve_path
 from src.video_processor import VideoProcessor
 
 
@@ -65,20 +65,24 @@ Examples:
     
     args = parser.parse_args()
     
+    # Resolve input and config paths relative to project root
+    input_video_path = resolve_path(args.input_video)
+    config_path = resolve_path(args.config)
+
     # Validate input video
-    if not os.path.exists(args.input_video):
-        print(f"Error: Input video file not found: {args.input_video}")
+    if not os.path.exists(input_video_path):
+        print(f"Error: Input video file not found: {input_video_path}")
         sys.exit(1)
     
     # Validate config file
-    if not os.path.exists(args.config):
-        print(f"Error: Configuration file not found: {args.config}")
+    if not os.path.exists(config_path):
+        print(f"Error: Configuration file not found: {config_path}")
         sys.exit(1)
     
     try:
         # Load configuration
-        print(f"Loading configuration from: {args.config}")
-        config = load_config(args.config)
+        print(f"Loading configuration from: {config_path}")
+        config = load_config(config_path)
         
         # Enable interactive ROI selection if requested
         if args.interactive_roi:
@@ -86,7 +90,7 @@ Examples:
             print("Interactive ROI selection enabled")
         
         # Validate model path
-        model_path = config['model']['path']
+        model_path = resolve_path(config['model']['path'])
         if not os.path.exists(model_path):
             print(f"Error: Model file not found: {model_path}")
             print("Please place your trained YOLO model (.pt file) in the models/ directory")
@@ -94,9 +98,11 @@ Examples:
             sys.exit(1)
         
         # Ensure output directories exist
+        config['output']['cropped_plates_dir'] = resolve_path(config['output']['cropped_plates_dir'])
         ensure_directory_exists(config['output']['cropped_plates_dir'])
         
         # Create output directory for annotated video
+        config['output']['annotated_video_path'] = resolve_path(config['output']['annotated_video_path'])
         output_video_dir = os.path.dirname(config['output']['annotated_video_path'])
         ensure_directory_exists(output_video_dir)
         
@@ -107,14 +113,16 @@ Examples:
         # Setup interactive ROI if enabled
         if config['roi'].get('interactive_selection', False):
             print("\nSetting up ROI interactively...")
-            roi_success = processor.setup_roi_interactive(args.input_video, args.roi_frame)
+            roi_success = processor.setup_roi_interactive(input_video_path, args.roi_frame)
             
             if not roi_success:
                 print("Failed to setup ROI. Exiting...")
                 sys.exit(1)
         
-        print(f"Starting video processing: {args.input_video}")
-        processor.process_video(args.input_video)
+        print(f"Starting video processing: {input_video_path}")
+        # Propagate resolved model path so downstream uses absolute path
+        config['model']['path'] = model_path
+        processor.process_video(input_video_path)
         
         print("Video processing completed successfully!")
         

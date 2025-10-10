@@ -10,7 +10,7 @@ from pathlib import Path
 # Add src directory to Python path
 sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
-from src.utils import load_config
+from src.utils import load_config, resolve_path
 from src.video_processor import VideoProcessor
 
 
@@ -19,7 +19,7 @@ def example_basic_usage():
     print("=== VÍ DỤ SỬ DỤNG CƠ BẢN ===")
     
     # Đường dẫn video mẫu
-    video_path = "data/input/traffic_video.mp4"
+    video_path = resolve_path("data/input/traffic_video.mp4")
     
     # Kiểm tra video có tồn tại không
     if not os.path.exists(video_path):
@@ -28,7 +28,7 @@ def example_basic_usage():
         return
     
     # Load cấu hình
-    config = load_config("config/config.yaml")
+    config = load_config(resolve_path("config/config.yaml"))
     
     # Tạo processor
     processor = VideoProcessor(config)
@@ -75,7 +75,7 @@ def example_custom_config():
     # Tạo processor với cấu hình tùy chỉnh
     processor = VideoProcessor(custom_config)
     
-    video_path = "data/input/traffic_video.mp4"
+    video_path = resolve_path("data/input/traffic_video.mp4")
     if os.path.exists(video_path):
         print(f"Xử lý với cấu hình tùy chỉnh: {video_path}")
         processor.process_video(video_path)
@@ -95,7 +95,7 @@ def example_batch_processing():
     ]
     
     # Load cấu hình
-    config = load_config("config/config.yaml")
+    config = load_config(resolve_path("config/config.yaml"))
     
     # Tạo processor
     processor = VideoProcessor(config)
@@ -106,8 +106,8 @@ def example_batch_processing():
             print(f"Xử lý video {i}/{len(video_files)}: {video_path}")
             
             # Cập nhật đường dẫn output cho mỗi video
-            config['output']['annotated_video_path'] = f"data/output/annotated_video_{i}.mp4"
-            config['output']['cropped_plates_dir'] = f"data/output/cropped_plates_{i}"
+            config['output']['annotated_video_path'] = resolve_path(f"data/output/annotated_video_{i}.mp4")
+            config['output']['cropped_plates_dir'] = resolve_path(f"data/output/cropped_plates_{i}")
             
             # Tạo thư mục output mới
             os.makedirs(config['output']['cropped_plates_dir'], exist_ok=True)

@@ -8,7 +8,7 @@ import numpy as np
 from typing import Optional, Tuple
 from .model_inference import LicensePlateDetector
 from .roi_manager import ROIManager
-from .utils import ensure_directory_exists
+from .utils import ensure_directory_exists, resolve_path
 
 
 class VideoProcessor:
@@ -112,7 +112,7 @@ class VideoProcessor:
         output_config = self.config['output']
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         out = cv2.VideoWriter(
-            output_config['annotated_video_path'],
+            resolve_path(output_config['annotated_video_path']),
             fourcc,
             self.config['video']['output_fps'],
             (width, height)
@@ -165,7 +165,7 @@ class VideoProcessor:
                     print(f"{'Paused' if paused else 'Resumed'}")
                 elif key == ord('s'):
                     # Save current frame
-                    save_path = f"data/output/frame_{frame_count:06d}.jpg"
+                    save_path = resolve_path(f"data/output/frame_{frame_count:06d}.jpg")
                     cv2.imwrite(save_path, frame)
                     print(f"Saved frame to: {save_path}")
                 
@@ -310,7 +310,7 @@ class VideoProcessor:
             cropped_plate (np.ndarray): Cropped license plate image
             plate_counter (int): Plate counter for filename
         """
-        output_dir = self.config['output']['cropped_plates_dir']
+        output_dir = resolve_path(self.config['output']['cropped_plates_dir'])
         prefix = self.config['output']['plate_filename_prefix']
         filename = f"{prefix}{plate_counter:03d}.jpg"
         filepath = os.path.join(output_dir, filename)

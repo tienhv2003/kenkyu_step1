@@ -1,2 +1,6 @@
-# Bỏ qua toàn bộ thư mục data
-data/
+# Bỏ qua toàn bộ nội dung
+data/input/**
+!data/input/.gitkeep
+
+data/output/**
+!data/output/.gitkeep
