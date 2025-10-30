@@ -1,5 +1,6 @@
 """
-Video Processing Module
+Video Processing Module - POLYGON ROI ONLY VERSION
+Simplified version chỉ support Polygon ROI
 """
 
 import cv2
@@ -7,13 +8,13 @@ import os
 import numpy as np
 from typing import Optional, Tuple
 from .model_inference import LicensePlateDetector
-from .roi_manager import ROIManager
+from .polygon_roi_manager import PolygonROIManager
 from .utils import ensure_directory_exists, resolve_path
 
 
 class VideoProcessor:
     """
-    Main video processing class
+    Main video processing class - Polygon ROI Only
     """
     
     def __init__(self, config: dict):
@@ -40,30 +41,35 @@ class VideoProcessor:
             iou_threshold=model_config['iou_threshold']
         )
         
-        # Initialize ROI manager
+        # Initialize Polygon ROI manager
         roi_config = self.config['roi']
         if roi_config['enabled']:
-            # Kiểm tra xem có sử dụng interactive selection không
+            print(f"ROI Mode: Polygon")
+            
             if roi_config.get('interactive_selection', False):
-                self.roi_manager = ROIManager()  # Khởi tạo không có coordinates
+                # Interactive selection
+                self.roi_manager = PolygonROIManager()
             else:
-                self.roi_manager = ROIManager(
-                    x1=roi_config['x1'],
-                    y1=roi_config['y1'],
-                    x2=roi_config['x2'],
-                    y2=roi_config['y2']
-                )
+                # Load từ config
+                points = roi_config.get('points', None)
+                if points:
+                    # Convert list of lists to list of tuples
+                    points = [tuple(p) for p in points]
+                    self.roi_manager = PolygonROIManager(points=points)
+                else:
+                    self.roi_manager = PolygonROIManager()
         
         # Ensure output directories exist
         ensure_directory_exists(self.config['output']['cropped_plates_dir'])
     
-    def setup_roi_interactive(self, video_path: str, frame_number: int = 0) -> bool:
+    def setup_roi_interactive(self, video_path: str, frame_number: int = 0, max_points: int = 4) -> bool:
         """
         Setup ROI bằng cách chọn interactive từ video
         
         Args:
             video_path (str): Đường dẫn đến video
             frame_number (int): Số frame để hiển thị
+            max_points (int): Số điểm tối đa cho polygon
             
         Returns:
             bool: True nếu ROI được setup thành công
@@ -72,16 +78,17 @@ class VideoProcessor:
             print("Error: ROI manager chưa được khởi tạo")
             return False
         
-        print(f"\n=== Interactive ROI Selection ===")
+        print(f"\n=== Interactive Polygon ROI Selection ===")
         print(f"Video: {video_path}")
         print(f"Frame: {frame_number}")
+        print(f"Max points: {max_points}")
         
-        success = self.roi_manager.set_roi_from_video(video_path, frame_number)
+        success = self.roi_manager.set_roi_from_video(video_path, frame_number, max_points)
         
         if success:
-            print(f"ROI đã được set: ({self.roi_manager.x1}, {self.roi_manager.y1}, {self.roi_manager.x2}, {self.roi_manager.y2})")
+            print(f"Polygon ROI đã được set với {len(self.roi_manager.points)} điểm")
         else:
-            print("Không thể setup ROI interactive")
+            print("Không thể setup Polygon ROI interactive")
         
         return success
     
@@ -143,7 +150,6 @@ class VideoProcessor:
         print("  'q' - Quit processing")
         print("  'p' - Pause/Resume")
         print("  's' - Save current frame")
-        print("  'r' - Reset ROI (if interactive mode)")
         print("  SPACE - Process current frame immediately")
         
         try:
@@ -247,7 +253,7 @@ class VideoProcessor:
     
     def process_frame(self, frame: np.ndarray, plate_counter: int) -> np.ndarray:
         """
-        Process a single frame
+        Process a single frame with Polygon ROI
         
         Args:
             frame (np.ndarray): Input frame
@@ -257,24 +263,27 @@ class VideoProcessor:
             np.ndarray: Processed frame with annotations
         """
         # Extract ROI if enabled
+        offset = (0, 0)
         if self.roi_manager:
-            roi_frame = self.roi_manager.extract_roi(frame)
+            # Polygon ROI returns tuple (roi_frame, offset)
+            roi_frame, offset = self.roi_manager.extract_roi(frame)
         else:
             roi_frame = frame
         
         # Detect license plates in ROI
         detections = self.detector.detect_license_plates(roi_frame)
         
-        # Print detection info
+        # Print detection info (before filtering)
         if detections:
-            print(f"  Found {len(detections)} license plate(s) in frame")
+            print(f"  Found {len(detections)} license plate(s) in ROI")
             for i, detection in enumerate(detections):
                 x1, y1, x2, y2, confidence, class_id = detection
                 print(f"    Detection {i+1}: confidence={confidence:.3f}, bbox=({x1},{y1},{x2},{y2})")
         
-        # Adjust detection coordinates if ROI is used
+        # Adjust coordinates and filter by polygon
         if self.roi_manager:
-            detections = self.roi_manager.adjust_detection_coordinates(detections)
+            detections = self.roi_manager.adjust_detection_coordinates(detections, offset)
+            print(f"  After polygon filtering: {len(detections)} detection(s)")
         
         # Save cropped license plates
         plates_saved = 0
@@ -296,7 +305,7 @@ class VideoProcessor:
             cv2.putText(annotated_frame, f"Detections: {len(detections)}", 
                        (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
         
-        # Draw ROI overlay if enabled
+        # Draw Polygon ROI overlay
         if self.roi_manager:
             annotated_frame = self.roi_manager.draw_roi_overlay(annotated_frame)
         
@@ -320,3 +329,4 @@ class VideoProcessor:
             print(f"Saved license plate: {filename}")
         except Exception as e:
             print(f"Error saving license plate {filename}: {e}")
+

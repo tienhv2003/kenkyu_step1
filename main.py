@@ -63,6 +63,13 @@ Examples:
         help='Frame number to use for ROI selection (default: 0)'
     )
     
+    parser.add_argument(
+        '--max-points',
+        type=int,
+        default=4,
+        help='Maximum points for polygon ROI (default: 4, only for polygon mode)'
+    )
+    
     args = parser.parse_args()
     
     # Resolve input and config paths relative to project root
@@ -113,7 +120,17 @@ Examples:
         # Setup interactive ROI if enabled
         if config['roi'].get('interactive_selection', False):
             print("\nSetting up ROI interactively...")
-            roi_success = processor.setup_roi_interactive(input_video_path, args.roi_frame)
+            roi_mode = config['roi'].get('mode', 'rectangle')
+            print(f"ROI Mode: {roi_mode}")
+            
+            if roi_mode == 'polygon':
+                print(f"Max points: {args.max_points}")
+            
+            roi_success = processor.setup_roi_interactive(
+                input_video_path, 
+                args.roi_frame,
+                max_points=args.max_points
+            )
             
             if not roi_success:
                 print("Failed to setup ROI. Exiting...")
